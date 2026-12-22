@@ -6,7 +6,7 @@ import pandas as pd
 from cpk_utils import save_df_as_cpk, load_cpk_as_df
 
 SRC_DIR = Path("data/dominance_cmc")
-TARGETS = {"30m": "30min", "1h": "1h", "4h": "4h", "1D": "1D", "1W": "W", "1M": "ME"}
+TARGETS = {"4h": "4h", "1D": "1D", "1W": "W", "1M": "ME"}
 SRC_TF = os.environ.get("SRC_TF", "1h")  # چه تایم‌فریمی به عنوان ورودی
 
 
