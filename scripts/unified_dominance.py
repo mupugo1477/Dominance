@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""unified_dominance.py - CMC+CoinLore → CP → CG + retry + gap + safe_float"""
+"""unified_dominance.py - CMC+CL → CP → CG + retry + gap + all CryptoCap indicators"""
 import os, sys, time, json
 from pathlib import Path
 from datetime import datetime, timezone
@@ -18,6 +18,13 @@ INTRA_TF = os.environ.get("INTRA_TF", "1h")
 MAX_COINS = int(os.environ.get("MAX_COINS", "10000"))
 MAX_RETRIES = 3
 RETRY_DELAY = 30
+
+# استیبل‌کوین‌ها برای TOTALES
+STABLES = {"USDT", "USDC", "DAI", "TUSD", "USDD", "FRAX", "BUSD", "USDE", "USDP", "PYUSD", "USD1", "RLUSD"}
+# DeFi tokens (تقریبی) برای TOTALDEFI
+DEFI_TOKENS = {"UNI", "AAVE", "MKR", "CRV", "LDO", "SNX", "COMP", "SUSHI", "YFI", "BAL", "KNC", "ZRX",
+               "RUNE", "CAKE", "DYDX", "GMX", "JUP", "RAY", "PENDLE", "EIGEN", "ENA", "ONDO", "INJ",
+               "ARB", "OP", "IMX", "GRT", "LRC", "ANKR", "1INCH", "BAT", "REN", "ALCX", "ALPHA"}
 
 
 def safe_float(v):
@@ -162,28 +169,82 @@ def save_snapshot(coins, source, tf, now_ms):
     if not v: return 0
     v.sort(key=lambda x: -x["mcap"])
     v = v[:MAX_COINS]
+
+    # Top 125
     top = v[:125]
     tot = sum(c["mcap"] for c in top)
-    def mc(s): return next((c["mcap"] for c in v if c["symbol"] == s), 0)
-    btc, eth, usdt, usdc = mc("BTC"), mc("ETH"), mc("USDT"), mc("USDC")
-    ind = {"TOTAL": tot, "TOTAL2": tot - btc, "TOTAL3": tot - btc - eth}
+
+    def mc(sym): return next((c["mcap"] for c in v if c["symbol"] == sym), 0)
+    def in_top(sym): return any(c["symbol"] == sym for c in top)
+
+    btc = mc("BTC"); eth = mc("ETH"); bnb = mc("BNB"); xrp = mc("XRP")
+    sol = mc("SOL"); usdt = mc("USDT"); usdc = mc("USDC")
+
+    # شاخص‌های اصلی
+    ind = {
+        "TOTAL": tot,
+        "TOTAL2": tot - btc,
+        "TOTAL3": tot - btc - eth,
+    }
+
+    # استیبل‌ها: مجموع در top 125
+    stables_total = sum(c["mcap"] for c in top if c["symbol"] in STABLES)
+    non_stable_total = tot - stables_total
+
+    # TOTALES: TOTAL منهای استیبل‌ها
+    ind["TOTALES"] = non_stable_total
+
+    # TOTAL2ES: TOTAL2 منهای استیبل‌ها
+    ind["TOTAL2ES"] = tot - btc - stables_total
+
+    # TOTAL3ES: TOTAL3 منهای استیبل‌ها
+    ind["TOTAL3ES"] = tot - btc - eth - stables_total
+
+    # OTHERS: TOTAL منهای BTC، ETH، BNB، XRP، SOL، USDT، USDC
+    top7 = btc + eth + bnb + xrp + sol + usdt + usdc
+    ind["OTHERS"] = max(tot - top7, 0)
+
+    # TOTALE50: رتبه‌های 51-125 (از top 125)
+    rank51_125 = sum(c["mcap"] for c in top[50:125])
+    ind["TOTALE50"] = rank51_125
+
+    # TOTALE100: رتبه‌های 101-125
+    rank101_125 = sum(c["mcap"] for c in top[100:125])
+    ind["TOTALE100"] = rank101_125
+
+    # TOTALDEFI: DeFi tokens در top 125
+    defi_total = sum(c["mcap"] for c in top if c["symbol"] in DEFI_TOKENS)
+    ind["TOTALDEFI"] = defi_total
+
+    # دامیننس‌ها
     if tot > 0:
-        ind.update({"BTC.D": btc/tot*100, "ETH.D": eth/tot*100, "USDT.D": usdt/tot*100, "USDC.D": usdc/tot*100})
+        ind["BTC.D"] = btc / tot * 100
+        ind["ETH.D"] = eth / tot * 100
+        ind["USDT.D"] = usdt / tot * 100
+        ind["USDC.D"] = usdc / tot * 100
+        ind["STABLE.C.D"] = stables_total / tot * 100
+
+    # ذخیره شاخص‌ها
     for n, val in ind.items():
         df = pd.DataFrame([{"timestamp": now_ms, "open": val, "high": val, "low": val, "close": val, "volume": 0.0}])
         append_df_to_monthly_cpk(df, DOM_DIR, n, tf)
+
+    # دامیننس هر ارز
     saved = 0
     for c in v:
-        dom = c["mcap"]/tot*100 if tot > 0 else 0
+        dom = c["mcap"] / tot * 100 if tot > 0 else 0
         df = pd.DataFrame([{"timestamp": now_ms, "open": dom, "high": dom, "low": dom, "close": dom, "volume": 0.0}])
         try:
             append_df_to_monthly_cpk(df, DOM_DIR, c["symbol"], tf)
             saved += 1
         except Exception: pass
+
+    # source tag
     tf_tags = TAGS_DIR / tf
     tf_tags.mkdir(parents=True, exist_ok=True)
     with open(tf_tags / f"{datetime.now(timezone.utc).strftime('%Y-%m')}.jsonl", "a") as f:
         f.write(json.dumps({"ts_ms": now_ms, "tf": tf, "source": source, "coins": saved}) + "\n")
+
     return saved
 
 
