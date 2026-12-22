@@ -22,6 +22,11 @@ jobs:
       - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/dominance_30m/ data/dominance_4h/ data/dominance_1D/ data/dominance_1W/ data/dominance_1M/ 2>/dev/null || true
+          git add data/dominance_4h/ data/dominance_1D/ data/dominance_1W/ data/dominance_1M/ 2>/dev/null || true
           git diff --cached --quiet || git commit -m "resample $(date -u +'%Y-%m-%d')"
-          git push
+          for i in 1 2 3 4 5; do
+            if git push origin main 2>&1; then exit 0; fi
+            sleep 20
+            git pull --rebase origin main || true
+          done
+          exit 1
