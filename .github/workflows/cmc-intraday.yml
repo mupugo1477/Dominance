@@ -1,0 +1,29 @@
+name: CMC Intraday
+
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -r requirements.txt
+      - run: python scripts/unified_dominance.py
+        env:
+          INTRA_TF: "1h"
+          MAX_COINS: "10000"
+        continue-on-error: true
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/dominance_cmc/ data/gaps/ data/source_tags/ 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "cmc $(date -u +'%Y-%m-%dT%H%M')"
+          git push
