@@ -1,0 +1,28 @@
+name: Dominance Intraday (ALT)
+
+on:
+  # schedule:
+  #   - cron: '*/15 * * * *'   # غیرفعال - cmc-intraday جایگزین شد
+  workflow_dispatch:
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install -r requirements.txt
+      - run: python scripts/unified_dominance.py
+        env:
+          INTRA_TF: "15m"
+          MAX_COINS: "10000"
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/dominance_15m/ 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "dominance 15m $(date -u +'%Y-%m-%dT%H%M')"
+          git push
